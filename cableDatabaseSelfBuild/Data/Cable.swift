@@ -10,29 +10,81 @@ import SwiftData
 
 @Model
 final class Cable: Identifiable {
-    var id: String
     var name: String
-    var sourcePort: String
+    var sourceDeviceString: String?
+    var sourceDevicePortString: String?
+    var destDeviceString: String?
+    var destDevicePortString: String?
     var sourceConnection: String
-    var destPort: String
     var destConnection: String
     var cableLength: Int
-    var rack: String
-    var group: String
+    var group: String?
+//    var isMultiCable: Bool
     
     @Relationship(inverse: \CableBundle.cables)
     var cableBundle: CableBundle?
     
+    @Relationship(deleteRule: .nullify)
+    var cableBundleTwins: [Cable]?
     
-    init(name: String, cableBundle?: CableBundle) {
+    @Relationship()
+    var cableType: CableType?
+    
+    @Relationship(deleteRule: .cascade)
+    var sourcePort: ConnectionPoint?
+    
+    @Relationship(deleteRule: .cascade)
+    var destPort: ConnectionPoint?
+    
+    @Relationship(deleteRule: .nullify)
+    var signalChain: SignalChain?
+    
+    @Relationship(deleteRule: .nullify, inverse: \Rack.cables)
+    var rack: Rack?
+    
+    @Relationship(deleteRule: .nullify)
+    var cableMultGroup: MultGroup?
+
+    @Relationship(deleteRule: .nullify)
+    var color: DataColor?
+    
+    init(name: String,
+         sourcePort: ConnectionPoint? = nil,
+         sourceConnection: String,
+         destPort: ConnectionPoint? = nil,
+         destConnection: String,
+         cableLength: Int,
+         group: String? = nil,
+//         isMultiCable: Bool,
+         cableBundle: CableBundle? = nil,
+         cableBundleTwins: [Cable]? = nil,
+         cableType: CableType? = nil,
+         rack: Rack? = nil,
+         cableMultGroup: MultGroup? = nil,
+         color: DataColor? = nil
+    ) {
         self.name = name
-        self.id = UUID().uuidString
-        self.sourcePort = ""
-        self.sourceConnection = ""
-        self.destPort = ""
-        self.destConnection = ""
-        self.cableLength = 0
-        self.rack = ""
-        self.group = ""
+        self.sourcePort = sourcePort
+        self.sourceConnection = sourceConnection
+        self.destPort = destPort
+        self.destConnection = destConnection
+        self.cableLength = cableLength
+//        self.isMultiCable = isMultiCable
+        self.cableBundleTwins = cableBundleTwins
+        self.rack = rack
+        self.group = group
+        self.cableBundle = cableBundle
+        self.cableType = cableType
+        self.cableMultGroup = cableMultGroup
+        self.color = color
+    }
+}
+
+
+extension Cable {
+    var sourcePortDesc: String {
+        let manual = sourceDeviceString ?? ""
+        if !manual.isEmpty { return manual }
+        return sourcePort?.ConnectionPortName ?? ""
     }
 }

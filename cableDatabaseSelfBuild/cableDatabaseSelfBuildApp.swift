@@ -13,8 +13,10 @@ import UniformTypeIdentifiers
 struct cableDatabaseSelfBuildApp: App {
     var body: some Scene {
         DocumentGroup(editing: .itemDocument, migrationPlan: cableDatabaseSelfBuildMigrationPlan.self) {
-            ContentView()
+            BundledCableList()
         }
+        .modelContainer(for: Cable.self)
+        .modelContainer(for: CableBundle.self)
     }
 }
 
@@ -38,6 +40,22 @@ struct cableDatabaseSelfBuildVersionedSchema: VersionedSchema {
     static var versionIdentifier = Schema.Version(1, 0, 0)
 
     static var models: [any PersistentModel.Type] = [
-        Item.self,
+        BundleGroup.self,
+        Cable.self,
+        CableBundle.self,
+        CableType.self,
+        ConnectionPoint.self,
+        DataColor.self,
+        Equipment.self,
+        EquipmentConnection.self,
+        EquipmentIPAddress.self,
+        EquipmentLibrary.self,
+        EquipmentLibraryPort.self,
+        Location.self,
+        MultGroup.self,
+        MultLines.self,
+        networkVLANdef.self,
+        Rack.self, 
+        SignalChain.self
     ]
 }

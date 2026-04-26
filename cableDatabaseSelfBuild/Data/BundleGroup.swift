@@ -10,15 +10,14 @@ import SwiftData
 
 @Model
 
-final class BundleGroup: Identifiable, Codable {
-    var id: String
+final class BundleGroup: Identifiable {
     var name: String
     
-    @Relationship(deleteRule: .nullify, inverse: \CableBundle.bundleGroup)
+    @Relationship(deleteRule: .nullify)
     var bundlesInGroup: [CableBundle]
     
-    init(name: String) {
-        self.id = UUID().uuidString
+    init(name: String, bundlesInGroup: [CableBundle]) {
         self.name = name
+        self.bundlesInGroup = bundlesInGroup
     }
 }

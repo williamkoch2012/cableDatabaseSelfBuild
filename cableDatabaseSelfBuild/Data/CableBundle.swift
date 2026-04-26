@@ -13,29 +13,53 @@ import SwiftData
 final class CableBundle: Identifiable {
     var id: String
     var name: String
-    var bundleGroup: String
     var isExtension: Bool
     var bundleLength: Int
-    var group: String
     
     @Relationship(deleteRule: .nullify)
     var cables: [Cable]
     
     @Relationship(deleteRule: .nullify)
-    var sourceLocation: Locations
+    var sourceLocation: Location?
     
     @Relationship(deleteRule: .nullify)
-    var destLocation: Locations
+    var destLocation: Location?
+    
+    @Relationship(deleteRule: .nullify, inverse: \BundleGroup.bundlesInGroup)
+    var bundleGroupParent: BundleGroup?
+    
+    @Relationship(deleteRule: .nullify)
+    var color: DataColor?
     
     
-    init(name: String) {
+    init(name: String,
+         isExtension: Bool,
+         bundleLength: Int,
+         group: String,
+         cables: [Cable],
+         sourceLocation: Location? = nil,
+         destLocation: Location? = nil,
+         bundleGroupParent: BundleGroup? = nil,
+         color: DataColor? = nil
+    ) {
+
         self.id = UUID().uuidString
         self.name = name
-        self.bundleGroup = ""
-        self.isExtension = false
-        self.bundleLength = 0
-        self.group = ""
+        self.isExtension = isExtension
+        self.bundleLength = bundleLength
+        self.cables = cables
+        self.sourceLocation = sourceLocation
+        self.destLocation = destLocation
+        self.bundleGroupParent = bundleGroupParent
+        self.color = color
     }
     
     
+}
+
+extension CableBundle {
+    var bundleGroupSiblings: [CableBundle]? {
+        guard let parent = bundleGroupParent else {return nil}
+        return parent.bundlesInGroup.filter { $0 != self }
+    }
 }

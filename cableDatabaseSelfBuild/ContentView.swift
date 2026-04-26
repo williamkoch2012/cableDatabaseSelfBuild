@@ -9,51 +9,91 @@ import SwiftUI
 import SwiftData
 
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Query private var items: [Item]
-
+    @Environment(\.modelContext) private var context
+    
+    @Query private var cables: [Cable]
+    @Query private var allCableTypes: [CableType]
+    
+    
     var body: some View {
-        NavigationSplitView {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))")
-                    } label: {
-                        Text(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))
+        VStack {
+            Text("Tap on this button to add data")
+            Button("Add an item") {
+                addItem()
+                
+            }
+            Table(cables) {
+                TableColumn("Name") { cable in
+                    @Bindable var cable = cable
+                    TextField("Name", text: $cable.name)
+                }
+            TableColumn("Type") { cable in
+                @Bindable var cable = cable
+                
+                Picker("Type", selection: $cable.cableType) {
+                    Text("None").tag(CableType?.none)
+                    ForEach(allCableTypes) { type in
+                        Text(type.name).tag(Optional(type))
                     }
                 }
-                .onDelete(perform: deleteItems)
+                .labelsHidden()
             }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 200)
-            .toolbar {
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
-                    }
+                TableColumn("Length") { cable in
+                    @Bindable var cable = cable
+                    TextField("Length", value: $cable.cableLength, format: .number)
                 }
             }
-        } detail: {
-            Text("Select an item")
+            /*
+            Table(cables) {
+                    TableColumn("Name", value: \.name)
+                    TableColumn("Type", value: \.cableType)
+                    TableColumn("Length") { cable in
+                        Text(cable.cableLength, format: .number)
+                        // or: Text("\(cable.cableLength)")
+                        // or with units: Text(Measurement(value: cable.cableLength, unit: UnitLength.feet), format: .measurement(width: .abbreviated))
+                    }
+                
+            }*/
         }
+        .padding()
     }
-
-    private func addItem() {
-        withAnimation {
-            let newItem = Item(timestamp: Date())
-            modelContext.insert(newItem)
-        }
+    func addItem() {
+        // Create the item
+        let cable = Cable(name: "Test", sourceConnection: "", destConnection: "", cableLength: 0, group: "")
+        context.insert(cable)
     }
-
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            for index in offsets {
-                modelContext.delete(items[index])
-            }
-        }
+    func deleteCable( cable: Cable){
+        context.delete(cable)
     }
 }
-
 #Preview {
-    ContentView()
-        .modelContainer(for: Item.self, inMemory: true)
+    ContentViewPreviewHost()
+}
+
+private struct ContentViewPreviewHost: View {
+    let container: ModelContainer
+
+    init() {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try! ModelContainer(
+            for: Cable.self, CableType.self,
+            configurations: config
+        )
+        let ctx = container.mainContext
+
+        for i in 0..<10 {
+            ctx.insert(Cable(
+                name: "Test \(i)",
+                sourceConnection: "", destConnection: "",
+                cableLength: 0, group: ""
+            ))
+        }
+
+        self.container = container
+    }
+
+    var body: some View {
+        ContentView()
+            .modelContainer(container)
+    }
 }
