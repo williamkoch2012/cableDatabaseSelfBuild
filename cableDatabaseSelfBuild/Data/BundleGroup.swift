@@ -16,8 +16,12 @@ final class BundleGroup: Identifiable {
     @Relationship(deleteRule: .nullify)
     var bundlesInGroup: [CableBundle]
     
-    init(name: String, bundlesInGroup: [CableBundle]) {
+    @Relationship(deleteRule: .nullify)
+    var mainBundle: CableBundle
+    
+    init(name: String, bundlesInGroup: [CableBundle], mainBundle: CableBundle) {
         self.name = name
         self.bundlesInGroup = bundlesInGroup
+        self.mainBundle = mainBundle
     }
 }

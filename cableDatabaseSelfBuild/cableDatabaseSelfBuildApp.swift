@@ -37,7 +37,7 @@ struct cableDatabaseSelfBuildMigrationPlan: SchemaMigrationPlan {
 }
 
 struct cableDatabaseSelfBuildVersionedSchema: VersionedSchema {
-    static var versionIdentifier = Schema.Version(1, 0, 0)
+    static var versionIdentifier = Schema.Version(0, 1, 0)
 
     static var models: [any PersistentModel.Type] = [
         BundleGroup.self,

@@ -11,7 +11,7 @@ struct EquipmentView: View {
     
     @Environment(\.modelContext) private var context
     
-    @Query private var equipment: [Equipment]
+    @Query private var equipments: [Equipment]
     
     var body: some View {
         VStack {
@@ -19,9 +19,17 @@ struct EquipmentView: View {
                 .font(Font.largeTitle)
                 .padding(.top, 20)
                 .padding(.bottom, 16)
-            List {
-                
+            HStack {
+                List {
+                    ForEach(equipments) { equipment in
+                        equipment.name
+                    }
+                }
+                List {
+                    
+                }
             }
+           
         }
     }
 }

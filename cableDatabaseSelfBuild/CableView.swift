@@ -34,11 +34,12 @@ struct BundledCableList: View {
                         from: bundle.sourceLocation?.name ?? "",
                         to: bundle.destLocation?.name ?? "",
                         length: String(bundle.bundleLength),
-                        cables: bundle.cables
+                        cables: bundle.cables,
+                        cableBundle: bundle
                     )
                 }
                 if !unbundledCables.isEmpty {
-                    section(title: "Unbundled", from: "", to: "", length: "", cables: unbundledCables)
+                    section(title: "Unbundled", from: "", to: "", length: "", cables: unbundledCables, cableBundle: nil)
                 }
             }
             .confirmationDialog(
@@ -63,38 +64,22 @@ struct BundledCableList: View {
         }
     }
 
-    private func section(title: String, from: String, to: String, length: String, cables: [Cable]) -> some View {
-        let bundle = cables.first?.cableBundle
-        
+    private func section(title: String, from: String, to: String, length: String, cables: [Cable], cableBundle: CableBundle?) -> some View {
+
         return Section {
             ForEach(cables) { cable in
                 CableRow(cable: cable)
             }
         } header: {
             HStack(alignment: .bottom) {
-                BundleTitleField(bundle: bundle, fallbackTitle: title)
+                BundleTitleField(cableBundle: cableBundle, fallbackTitle: title)
                     .frame(width: 200, alignment: .leading)
                     .padding(.top, 16)
                     .padding(.bottom, 4)
                     .padding(.trailing, 10)
                     .contextMenu {
-                        if let bundle {
-                            Button { } label: {
-                                Label("Create Extension", systemImage: "")
-                            }
-                            Button {
-                                addCableToBundle(cableBundle: bundle)
-                            } label: {
-                                Label("Add Cable to Bundle", systemImage: "")
-                            }
-                            Button { } label: {
-                                Label("Assign to Bundle Group", systemImage: "")
-                            }
-                            Button(role: .destructive) {
-                                bundlePendingDeletion = bundle
-                            } label: {
-                                Label("Delete Bundle", systemImage: "trash")
-                            }
+                        if cableBundle != nil {
+                            bundleContextMenu(for: cableBundle!)
                         }
                     }
                 
@@ -113,7 +98,34 @@ struct BundledCableList: View {
                     .padding(.top, 16)
                     .padding(.bottom, 4)
             }
+            .contextMenu {
+                
+                if cableBundle != nil {
+                    bundleContextMenu(for: cableBundle!)
+                }
+            }
         }
+    }
+    @ViewBuilder
+    private func bundleContextMenu(for cableBundle: CableBundle) -> some View {
+           Button { } label: {
+                Label("Create Extension", systemImage: "")
+            }
+
+
+            Button {
+                addCableToBundle(cableBundle: cableBundle)
+            } label: {
+                Label("Add Cable to Bundle", systemImage: "")
+            }
+            Button { } label: {
+                Label("Assign to Bundle Group", systemImage: "")
+            }
+            Button(role: .destructive) {
+                bundlePendingDeletion = cableBundle
+            } label: {
+                Label("Delete Bundle", systemImage: "trash")
+            }
     }
     
     func newBundle() {
@@ -155,16 +167,16 @@ struct BundledCableList: View {
 }
 
 private struct BundleTitleField: View {
-    let bundle: CableBundle?
+    let cableBundle: CableBundle?
     let fallbackTitle: String
     
     @FocusState private var isFocused: Bool
     
     var body: some View {
-        if let bundle {
-            @Bindable var bundle = bundle
+        if let cableBundle {
+            @Bindable var cableBundle = cableBundle
             
-            TextField("Bundle Name", text: $bundle.name)
+            TextField("Bundle Name", text: $cableBundle.name)
                 .textFieldStyle(.plain)
                 .font(.largeTitle.bold())
                 .foregroundStyle(.primary)
@@ -178,6 +190,7 @@ private struct BundleTitleField: View {
         }
     }
 }
+
 
 struct CableRow: View {
     @Bindable var cable: Cable
