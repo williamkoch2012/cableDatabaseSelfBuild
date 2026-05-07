@@ -2,56 +2,51 @@
 //  BundleInfoEditor.swift
 //  cableDatabaseSelfBuild
 //
-//  Created by William Koch on 4/29/26.
-//
 
 import Foundation
 import SwiftUI
 import SwiftData
 
-struct BundleInfoEditor: View  {
+struct BundleInfoEditor: View {
     @Environment(\.modelContext) private var context
-    @Bindable var cableBundle: CableBundle
-    
+    @Bindable var bundle: Bundle
+
+    @Query private var settingsRows: [DocumentSettings]
+
+    private var defaultUnit: LengthUnit {
+        settingsRows.first?.defaultLengthUnit ?? .feet
+    }
+
     var body: some View {
         VStack(alignment: .leading) {
-            Text(cableBundle.name)
+            Text(bundle.name)
                 .font(.appTitle)
                 .padding(.leading, 15)
                 .padding(.top, 15)
-            
-            //            TextField("Name", text: $cableBundle.name)
+
             HStack {
-                VStack{
-                    HStack{
+                VStack {
+                    HStack {
                         Text("From: ")
                             .padding(.leading, 15)
                             .font(.appBody)
-                        LocationSearchTextField(label: "To", location: $cableBundle.sourceLocation)
+                        LocationSearchTextField(label: "From", location: $bundle.sourceLocation)
                     }
-                    HStack{
+                    HStack {
                         Text("To: ")
                             .padding(.leading, 15)
                             .padding(.trailing, 17)
-                        LocationSearchTextField(label: "From", location: $cableBundle.destLocation)
+                        LocationSearchTextField(label: "To", location: $bundle.destLocation)
                     }
                 }
-                HStack {
-                    Text("Length: ")
-                        .font(.appBody)
-                    TextField("Length", value: $cableBundle.bundleLength, format: .number)
-                        .frame(width: 50)
-                        .font(.appBody)
-                        .padding(.trailing, 20)
-                }
             }
+
             List {
-                let cables = cableBundle.cables
-                ForEach(cables) { cable in
-                    bundleCableRow(cable: cable)
+                ForEach(bundle.cables) { cable in
+                    BundleCableRow(cable: cable, defaultUnit: defaultUnit)
                 }
-                
             }
+
             HStack {
                 Button(action: addNewCableToBundle) {
                     Text("+")
@@ -59,28 +54,36 @@ struct BundleInfoEditor: View  {
             }
         }
     }
-    func addNewCableToBundle() {
-        let length = cableBundle.bundleLength
-        let cable = Cable(name: "New Cable", sourceConnection: "", destConnection: "", cableLength: length, cableBundle: cableBundle)
+
+    private func addNewCableToBundle() {
+        let cable = Connectable(name: "New Cable", kind: .cable, bundle: bundle)
         context.insert(cable)
+        let source = Port(owner: cable, name: "Source", index: 0, connectorType: "")
+        let dest = Port(owner: cable, name: "Dest", index: 1, connectorType: "")
+        cable.ports = [source, dest]
+        context.insert(InternalLink(portA: source, portB: dest, kind: .cableEnds))
     }
-    struct bundleCableRow: View {
-        @Bindable var cable: Cable
-        var body: some View {
-            HStack {
-                TextField("Name", text: $cable.name)
-                    .font(.rowTitle)
-                    .keyboardShortcut(.downArrow, modifiers: .command)
+}
+
+private struct BundleCableRow: View {
+    @Bindable var cable: Connectable
+    let defaultUnit: LengthUnit
+
+    var body: some View {
+        HStack {
+            TextField("Name", text: $cable.name)
+                .font(.rowTitle)
+                .keyboardShortcut(.downArrow, modifiers: .command)
+            Spacer()
+            if let measurement = cable.lengthMeasurement {
+                let unit: UnitLength = cable.effectiveDisplayUnit(documentDefault: defaultUnit) == .meters ? .meters : .feet
+                Text(measurement.converted(to: unit), format: .measurement(width: .abbreviated))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
             }
         }
     }
-
-    
 }
-
-
-
-
 
 #Preview {
     BundleInfoEditorPreviewHost()
@@ -88,47 +91,18 @@ struct BundleInfoEditor: View  {
 
 private struct BundleInfoEditorPreviewHost: View {
     let container: ModelContainer
-    let snake: CableBundle
+    let bundle: Bundle
 
     init() {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true)
-        let container = try! ModelContainer(
-            for: Cable.self, CableBundle.self, CableType.self, Location.self,
-            configurations: config
-        )
-        let ctx = container.mainContext
-
-        let hdmi = CableType(name: "HDMI",
-                             sourceConnector: "HDMI-A", destinationConnector: "HDMI-A",
-                             isMultiCable: false, isFiber: false)
-        let xlr = CableType(name: "XLR",
-                            sourceConnector: "XLR-M", destinationConnector: "XLR-F",
-                            isMultiCable: false, isFiber: false)
-        ctx.insert(hdmi); ctx.insert(xlr)
-
-        let stage = Location(name: "Ampland")
-        let foh = Location(name: "FOH")
-        ctx.insert(stage); ctx.insert(foh)
-
-        let snake = CableBundle(name: "FOH 1",
-                                isExtension: false, bundleLength: 100,
-                                group: "", cables: [],
-                                sourceLocation: stage, destLocation: foh)
-        ctx.insert(snake)
-
-        for i in 1...4 {
-            ctx.insert(Cable(name: "FOH Utility \(i)",
-                             sourceConnection: "", destConnection: "",
-                             cableLength: 100, group: "",
-                             cableBundle: snake, cableType: xlr))
-        }
-
+        let container = SeedData.makeInMemoryContainer()
+        let descriptor = FetchDescriptor<Bundle>()
+        let bundle = try! container.mainContext.fetch(descriptor).first!
         self.container = container
-        self.snake = snake
+        self.bundle = bundle
     }
 
     var body: some View {
-        BundleInfoEditor(cableBundle: snake)
+        BundleInfoEditor(bundle: bundle)
             .modelContainer(container)
     }
 }

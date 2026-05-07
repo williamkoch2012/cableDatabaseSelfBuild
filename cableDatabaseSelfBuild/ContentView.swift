@@ -2,98 +2,53 @@
 //  ContentView.swift
 //  cableDatabaseSelfBuild
 //
-//  Created by William Koch on 4/19/26.
-//
 
 import SwiftUI
 import SwiftData
 
 struct ContentView: View {
     @Environment(\.modelContext) private var context
-    
-    @Query private var cables: [Cable]
-    @Query private var allCableTypes: [CableType]
-    
-    
+
+    @Query(sort: \Connectable.name) private var connectables: [Connectable]
+    @Query(sort: \CableType.name) private var allCableTypes: [CableType]
+
     var body: some View {
         VStack {
             Text("Tap on this button to add data")
-            Button("Add an item") {
-                addItem()
-                
+            Button("Add Cable") {
+                addCable()
             }
-            Table(cables) {
-                TableColumn("Name") { cable in
-                    @Bindable var cable = cable
-                    TextField("Name", text: $cable.name)
+            Table(connectables) {
+                TableColumn("Name") { connectable in
+                    @Bindable var connectable = connectable
+                    TextField("Name", text: $connectable.name)
                 }
-            TableColumn("Type") { cable in
-                @Bindable var cable = cable
-                
-                Picker("Type", selection: $cable.cableType) {
-                    Text("None").tag(CableType?.none)
-                    ForEach(allCableTypes) { type in
-                        Text(type.name).tag(Optional(type))
+                TableColumn("Kind") { connectable in
+                    Text(connectable.kind.rawValue.capitalized)
+                }
+                TableColumn("Length") { connectable in
+                    if let measurement = connectable.lengthMeasurement {
+                        Text(measurement, format: .measurement(width: .abbreviated))
+                    } else {
+                        Text("—").foregroundStyle(.secondary)
                     }
                 }
-                .labelsHidden()
             }
-                TableColumn("Length") { cable in
-                    @Bindable var cable = cable
-                    TextField("Length", value: $cable.cableLength, format: .number)
-                }
-            }
-            /*
-            Table(cables) {
-                    TableColumn("Name", value: \.name)
-                    TableColumn("Type", value: \.cableType)
-                    TableColumn("Length") { cable in
-                        Text(cable.cableLength, format: .number)
-                        // or: Text("\(cable.cableLength)")
-                        // or with units: Text(Measurement(value: cable.cableLength, unit: UnitLength.feet), format: .measurement(width: .abbreviated))
-                    }
-                
-            }*/
         }
         .padding()
     }
-    func addItem() {
-        // Create the item
-        let cable = Cable(name: "Test", sourceConnection: "", destConnection: "", cableLength: 0, group: "")
+
+    private func addCable() {
+        let cable = Connectable(name: "New Cable", kind: .cable)
         context.insert(cable)
-    }
-    func deleteCable( cable: Cable){
-        context.delete(cable)
+        let source = Port(owner: cable, name: "Source", index: 0, connectorType: "")
+        let dest = Port(owner: cable, name: "Dest", index: 1, connectorType: "")
+        cable.ports = [source, dest]
+        context.insert(InternalLink(portA: source, portB: dest, kind: .cableEnds))
     }
 }
+
 #Preview {
-    ContentViewPreviewHost()
-}
-
-private struct ContentViewPreviewHost: View {
-    let container: ModelContainer
-
-    init() {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true)
-        let container = try! ModelContainer(
-            for: Cable.self, CableType.self,
-            configurations: config
-        )
-        let ctx = container.mainContext
-
-        for i in 0..<10 {
-            ctx.insert(Cable(
-                name: "Test \(i)",
-                sourceConnection: "", destConnection: "",
-                cableLength: 0, group: ""
-            ))
-        }
-
-        self.container = container
-    }
-
-    var body: some View {
-        ContentView()
-            .modelContainer(container)
-    }
+    ContentView()
+        .modelContainer(SeedData.makeInMemoryContainer())
 }

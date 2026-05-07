@@ -19,14 +19,13 @@ struct LocationSearchTextField: View {
     
     @Query(sort: \Location.name) private var allLocations: [Location]
 
-    @State var isEditing: Bool = false
-    @State var searchText: String = ""
-    @State var showSuggestions: Bool = false
-    @FocusState var isFocused: Bool
-    
-    
+    @State private var isEditing: Bool = false
+    @State private var searchText: String = ""
+    @State private var showSuggestions: Bool = false
+    @FocusState private var isFocused: Bool
+
     private var matches: [Location] {
-        guard !searchText.isEmpty == false else { return Array(allLocations.prefix(10)) }
+        guard !searchText.isEmpty else { return Array(allLocations.prefix(10)) }
         return allLocations
             .filter {$0.name.localizedCaseInsensitiveContains(searchText)}
             .prefix(10)

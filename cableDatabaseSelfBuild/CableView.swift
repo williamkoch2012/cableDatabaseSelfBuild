@@ -2,22 +2,30 @@
 //  CableView.swift
 //  cableDatabaseSelfBuild
 //
-//  Created by William Koch on 4/19/26.
-//
 
 import SwiftUI
 import SwiftData
 
 struct BundledCableList: View {
     @Environment(\.modelContext) private var context
-    
-    @Query(sort: \CableBundle.name) private var bundles: [CableBundle]
-    @Query(sort: \Cable.name) private var allCables: [Cable]
-    
-    @State private var bundlePendingDeletion: CableBundle?
 
-    private var unbundledCables: [Cable] {
-        allCables.filter { $0.cableBundle == nil }
+    @Query(sort: \Bundle.name) private var bundles: [Bundle]
+    @Query(
+        filter: #Predicate<Connectable> { $0.kindRaw == "cable" || $0.kindRaw == "multicable" },
+        sort: \Connectable.name
+    )
+    private var allCables: [Connectable]
+
+    @Query private var settingsRows: [DocumentSettings]
+
+    @State private var bundlePendingDeletion: Bundle?
+
+    private var defaultUnit: LengthUnit {
+        settingsRows.first?.defaultLengthUnit ?? .feet
+    }
+
+    private var unbundledCables: [Connectable] {
+        allCables.filter { $0.bundle == nil }
     }
 
     var body: some View {
@@ -29,17 +37,10 @@ struct BundledCableList: View {
             }
             List {
                 ForEach(bundles) { bundle in
-                    section(
-                        title: bundle.name,
-                        from: bundle.sourceLocation?.name ?? "",
-                        to: bundle.destLocation?.name ?? "",
-                        length: String(bundle.bundleLength),
-                        cables: bundle.cables,
-                        cableBundle: bundle
-                    )
+                    bundleSection(for: bundle)
                 }
                 if !unbundledCables.isEmpty {
-                    section(title: "Unbundled", from: "", to: "", length: "", cables: unbundledCables, cableBundle: nil)
+                    unbundledSection
                 }
             }
             .confirmationDialog(
@@ -52,238 +53,164 @@ struct BundledCableList: View {
                 presenting: bundlePendingDeletion
             ) { bundle in
                 Button("Delete Bundle, Keep Cables", role: .destructive) {
-                    deleteBundleUnbundleCables(cableBundle: bundle)
+                    deleteBundleUnbundleCables(bundle)
                 }
                 Button("Delete Bundle and Cables", role: .destructive) {
-                    deleteBundleWithCables(cableBundle: bundle, cables: bundle.cables)
+                    deleteBundleWithCables(bundle)
                 }
                 Button("Cancel", role: .cancel) { }
             } message: { bundle in
                 Text("\(bundle.cables.count) cable\(bundle.cables.count == 1 ? "" : "s") in this bundle. What would you like to do?")
             }
         }
+        .onAppear {
+            // Make sure the document has a settings row.
+            _ = DocumentSettings.current(in: context)
+        }
     }
 
-    private func section(title: String, from: String, to: String, length: String, cables: [Cable], cableBundle: CableBundle?) -> some View {
-
-        return Section {
-            ForEach(cables) { cable in
-                CableRow(cable: cable)
+    @ViewBuilder
+    private func bundleSection(for bundle: Bundle) -> some View {
+        Section {
+            ForEach(bundle.cables) { cable in
+                CableRow(cable: cable, defaultUnit: defaultUnit)
             }
         } header: {
-            HStack(alignment: .bottom) {
-                BundleTitleField(cableBundle: cableBundle, fallbackTitle: title)
-                    .frame(width: 200, alignment: .leading)
-                    .padding(.top, 16)
-                    .padding(.bottom, 4)
-                    .padding(.trailing, 10)
-                    .contextMenu {
-                        if cableBundle != nil {
-                            bundleContextMenu(for: cableBundle!)
-                        }
-                    }
-                
-                VStack(alignment: .leading) {
-                    Text("From: " + from)
-                    Text("To: " + to)
-                }
-                .padding(.bottom, 4)
-                
-                Spacer()
-                
-                Text("250")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.primary)
-                    .textCase(nil)
-                    .padding(.top, 16)
-                    .padding(.bottom, 4)
-            }
-            .contextMenu {
-                
-                if cableBundle != nil {
-                    bundleContextMenu(for: cableBundle!)
-                }
-            }
+            BundleSectionHeader(
+                bundle: bundle,
+                defaultUnit: defaultUnit,
+                onAddCable: { addCable(to: bundle) },
+                onRequestDelete: { bundlePendingDeletion = bundle }
+            )
         }
     }
+
     @ViewBuilder
-    private func bundleContextMenu(for cableBundle: CableBundle) -> some View {
-           Button { } label: {
-                Label("Create Extension", systemImage: "")
+    private var unbundledSection: some View {
+        Section {
+            ForEach(unbundledCables) { cable in
+                CableRow(cable: cable, defaultUnit: defaultUnit)
             }
-
-
-            Button {
-                addCableToBundle(cableBundle: cableBundle)
-            } label: {
-                Label("Add Cable to Bundle", systemImage: "")
-            }
-            Button { } label: {
-                Label("Assign to Bundle Group", systemImage: "")
-            }
-            Button(role: .destructive) {
-                bundlePendingDeletion = cableBundle
-            } label: {
-                Label("Delete Bundle", systemImage: "trash")
-            }
+        } header: {
+            Text("Unbundled")
+                .font(.largeTitle.bold())
+                .foregroundStyle(.primary)
+                .textCase(nil)
+                .padding(.top, 16)
+                .padding(.bottom, 4)
+        }
     }
-    
-    func newBundle() {
-        let cableBundle = CableBundle(
-            name: "New Bundle",
-            isExtension: true,
-            bundleLength: 0,
-            group: "",
-            cables: []
-        )
-        context.insert(cableBundle)
+
+    private func newBundle() {
+        let bundle = Bundle(name: "New Bundle")
+        context.insert(bundle)
     }
-    
-    func addCableToBundle(cableBundle: CableBundle) {
-        let cable = Cable(
-            name: "New Cable",
-            sourceConnection: "",
-            destConnection: "",
-            cableLength: cableBundle.bundleLength,
-            cableBundle: cableBundle
-        )
+
+    private func addCable(to bundle: Bundle) {
+        let cable = Connectable(name: "New Cable", kind: .cable, bundle: bundle)
         context.insert(cable)
+        let source = Port(owner: cable, name: "Source", index: 0, connectorType: "")
+        let dest = Port(owner: cable, name: "Dest", index: 1, connectorType: "")
+        cable.ports = [source, dest]
+        context.insert(InternalLink(portA: source, portB: dest, kind: .cableEnds))
     }
-    
-    func deleteBundleWithCables(cableBundle: CableBundle, cables: [Cable]) {
-        for cable in cables {
+
+    private func deleteBundleWithCables(_ bundle: Bundle) {
+        for cable in bundle.cables {
             context.delete(cable)
         }
-        context.delete(cableBundle)
+        context.delete(bundle)
     }
-    
-    func deleteBundleUnbundleCables(cableBundle: CableBundle) {
-        context.delete(cableBundle)
+
+    private func deleteBundleUnbundleCables(_ bundle: Bundle) {
+        context.delete(bundle)
     }
-    
-    func deleteCable(cable: Cable) {
-        context.delete(cable)
+}
+
+private struct BundleSectionHeader: View {
+    let bundle: Bundle
+    let defaultUnit: LengthUnit
+    let onAddCable: () -> Void
+    let onRequestDelete: () -> Void
+
+    var body: some View {
+        HStack(alignment: .bottom) {
+            BundleTitleField(bundle: bundle)
+                .frame(width: 200, alignment: .leading)
+                .padding(.top, 16)
+                .padding(.bottom, 4)
+                .padding(.trailing, 10)
+                .contextMenu { menuContent }
+
+            VStack(alignment: .leading) {
+                Text("From: " + (bundle.sourceLocation?.name ?? ""))
+                Text("To: " + (bundle.destLocation?.name ?? ""))
+            }
+            .padding(.bottom, 4)
+
+            Spacer()
+
+            Text("\(bundle.cables.count) cable\(bundle.cables.count == 1 ? "" : "s")")
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(.primary)
+                .textCase(nil)
+                .padding(.top, 16)
+                .padding(.bottom, 4)
+        }
+        .contextMenu { menuContent }
+    }
+
+    @ViewBuilder
+    private var menuContent: some View {
+        Button("Add Cable to Bundle", action: onAddCable)
+        Button("Delete Bundle", role: .destructive, action: onRequestDelete)
     }
 }
 
 private struct BundleTitleField: View {
-    let cableBundle: CableBundle?
-    let fallbackTitle: String
-    
+    @Bindable var bundle: Bundle
     @FocusState private var isFocused: Bool
-    
+
     var body: some View {
-        if let cableBundle {
-            @Bindable var cableBundle = cableBundle
-            
-            TextField("Bundle Name", text: $cableBundle.name)
-                .textFieldStyle(.plain)
-                .font(.largeTitle.bold())
-                .foregroundStyle(.primary)
-                .textCase(nil)
-                .focused($isFocused)
-        } else {
-            Text(fallbackTitle)
-                .font(.largeTitle.bold())
-                .foregroundStyle(.primary)
-                .textCase(nil)
-        }
+        TextField("Bundle Name", text: $bundle.name)
+            .textFieldStyle(.plain)
+            .font(.largeTitle.bold())
+            .foregroundStyle(.primary)
+            .textCase(nil)
+            .focused($isFocused)
     }
 }
 
-
 struct CableRow: View {
-    @Bindable var cable: Cable
-    
+    @Bindable var cable: Connectable
+    let defaultUnit: LengthUnit
+
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             TextField("Name", text: $cable.name)
                 .font(.headline)
                 .frame(maxWidth: 100)
-            if let typeName = cable.cableType?.name {
+
+            if let typeName = cable.librarySpec?.name {
                 Text(typeName)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            TextField("Source Device", text: $cable.sourceConnection)
+
             Spacer()
-            Text("\(cable.cableLength) ft")
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(.secondary)
+
+            if let measurement = cable.lengthMeasurement {
+                let unit: UnitLength = cable.effectiveDisplayUnit(documentDefault: defaultUnit) == .meters ? .meters : .feet
+                Text(measurement.converted(to: unit), format: .measurement(width: .abbreviated))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(.vertical, 4)
     }
 }
 
-struct CablePatch: View {
-    var body: some View {
-        
-    }
-}
-
 #Preview {
-    BundledCableListPreviewHost()
-}
-
-private struct BundledCableListPreviewHost: View {
-    let container: ModelContainer
-
-    init() {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true)
-        let container = try! ModelContainer(
-            for: Cable.self, CableBundle.self, CableType.self, Location.self,
-            configurations: config
-        )
-        let ctx = container.mainContext
-
-        // Cable types
-        let hdmi = CableType(name: "HDMI",
-                             sourceConnector: "HDMI-A", destinationConnector: "HDMI-A",
-                             isMultiCable: false, isFiber: false)
-        let xlr = CableType(name: "XLR",
-                            sourceConnector: "XLR-M", destinationConnector: "XLR-F",
-                            isMultiCable: false, isFiber: false)
-        ctx.insert(hdmi); ctx.insert(xlr)
-
-        // Locations + bundles
-        let stage = Location(name: "Ampland")
-        let foh = Location(name: "FOH")
-        ctx.insert(stage); ctx.insert(foh)
-
-        let snake = CableBundle(name: "FOH 1",
-                                isExtension: false, bundleLength: 100,
-                                group: "", cables: [],
-                                sourceLocation: stage, destLocation: foh)
-        let video = CableBundle(name: "Video Run",
-                                isExtension: false, bundleLength: 50,
-                                group: "", cables: [],
-                                sourceLocation: stage, destLocation: foh)
-        ctx.insert(snake); ctx.insert(video)
-
-        for i in 1...4 {
-            ctx.insert(Cable(name: "FOH Utility \(i)",
-                             sourceConnection: "", destConnection: "",
-                             cableLength: 100, group: "",
-                             cableBundle: snake, cableType: xlr))
-        }
-        for i in 1...2 {
-            ctx.insert(Cable(name: "Video \(i)",
-                             sourceConnection: "", destConnection: "",
-                             cableLength: 50, group: "",
-                             cableBundle: video, cableType: hdmi))
-        }
-        for i in 1...3 {
-            ctx.insert(Cable(name: "Loose \(i)",
-                             sourceConnection: "", destConnection: "",
-                             cableLength: 10, group: "",
-                             cableBundle: nil, cableType: hdmi))
-        }
-
-        self.container = container
-    }
-
-    var body: some View {
-        BundledCableList()
-            .modelContainer(container)
-    }
+    BundledCableList()
+        .modelContainer(SeedData.makeInMemoryContainer())
 }

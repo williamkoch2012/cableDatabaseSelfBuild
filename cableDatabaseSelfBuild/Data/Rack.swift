@@ -2,33 +2,23 @@
 //  Rack.swift
 //  cableDatabaseSelfBuild
 //
-//  Created by William Koch on 4/21/26.
-//
 
 import Foundation
 import SwiftData
 
 @Model
-
-final class Rack: Identifiable, Equatable {
-    var id: String
+final class Rack {
     var name: String
-    
+
     @Relationship(deleteRule: .nullify)
-    var location: Location
-    
-    @Relationship(deleteRule: .nullify)
-    var cables: [Cable]?
-    
-    init(
-        id: String,
-        name: String,
-        location: Location,
-        cables: [Cable]? = nil
-    ) {
-        self.id = id
+    var location: Location?
+
+    @Relationship(deleteRule: .nullify, inverse: \Connectable.rack)
+    var connectables: [Connectable]?
+
+    init(name: String, location: Location? = nil, connectables: [Connectable]? = nil) {
         self.name = name
         self.location = location
-        self.cables = cables
+        self.connectables = connectables
     }
 }

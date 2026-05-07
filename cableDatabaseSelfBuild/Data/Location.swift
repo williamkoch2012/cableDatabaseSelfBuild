@@ -1,26 +1,20 @@
 //
-//  Locations.swift
+//  Location.swift
 //  cableDatabaseSelfBuild
-//
-//  Created by William Koch on 4/20/26.
 //
 
 import Foundation
 import SwiftData
 
 @Model
-
-final class Location: Identifiable {
-    
+final class Location {
     var name: String
-    
-    @Relationship(deleteRule: .nullify)
+
+    @Relationship(deleteRule: .nullify, inverse: \Rack.location)
     var racks: [Rack]?
-    
-    init(name: String, racks: [Rack]? = nil
-    ) {
+
+    init(name: String, racks: [Rack]? = nil) {
         self.name = name
         self.racks = racks
     }
-    
 }

@@ -1,35 +1,28 @@
+//
+//  CableConnectionSearchTextField.swift
+//  cableDatabaseSelfBuild
+//
+//  ConnectablePortPicker: a type-ahead picker that selects an unpatched Port
+//  to bind into a Patch. Walks the graph: every Port across every Connectable
+//  whose role is .connector and which has no Patch referencing it yet.
+//
+
 import SwiftUI
 import SwiftData
 
-// MARK: - Candidate Model
-
-struct ConnectionCandidate: Identifiable, Hashable {
-    enum Kind: Hashable {
-        case cableEnd       // The unpatched end of a cable
-        case equipmentPort  // A port on a device
-    }
-    
-    let id: PersistentIdentifier
-    let displayName: String     // What appears as the main label
-    let detailName: String?     // Optional secondary line (device name, port type)
-    let kind: Kind
-}
-
-// MARK: - The Field
-
-struct ConnectionPickerField: View {
+struct ConnectablePortPicker: View {
     @Environment(\.modelContext) private var context
-    
+
     let label: String
-    @Binding var selection: ConnectionPoint?
-    
-    @Query private var allCables: [Cable]
-    @Query private var allEquipment: [Equipment]
-    
+    @Binding var selection: Port?
+
+    @Query private var allConnectables: [Connectable]
+    @Query private var allPatches: [Patch]
+
     @State private var searchText: String = ""
     @State private var showSuggestions: Bool = false
     @FocusState private var isFocused: Bool
-    
+
     var body: some View {
         TextField(label, text: $searchText)
             .textFieldStyle(.plain)
@@ -45,7 +38,7 @@ struct ConnectionPickerField: View {
             .onChange(of: isFocused) { _, focused in
                 showSuggestions = focused
                 if !focused {
-                    commit()
+                    searchText = currentDisplayName
                 }
             }
             .onSubmit {
@@ -58,9 +51,7 @@ struct ConnectionPickerField: View {
                 suggestionList
             }
     }
-    
-    // MARK: - Suggestions
-    
+
     private var suggestionList: some View {
         VStack(spacing: 0) {
             if filteredCandidates.isEmpty {
@@ -74,7 +65,7 @@ struct ConnectionPickerField: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(filteredCandidates) { candidate in
                             Button {
-                                select(candidate)
+                                select(candidate.port)
                             } label: {
                                 candidateRow(candidate)
                             }
@@ -85,126 +76,112 @@ struct ConnectionPickerField: View {
                 .frame(maxHeight: 280)
             }
         }
-        .frame(minWidth: 260)
+        .frame(minWidth: 280)
     }
-    
-    private func candidateRow(_ candidate: ConnectionCandidate) -> some View {
+
+    private func candidateRow(_ candidate: Candidate) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: iconName(for: candidate.kind))
+            Image(systemName: candidate.iconName)
                 .foregroundStyle(.secondary)
                 .frame(width: 16)
-            
             VStack(alignment: .leading, spacing: 1) {
-                Text(candidate.displayName)
-                    .font(.body)
-                if let detail = candidate.detailName {
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                Text(candidate.primary).font(.body)
+                Text(candidate.secondary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            
             Spacer()
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
     }
-    
-    private func iconName(for kind: ConnectionCandidate.Kind) -> String {
-        switch kind {
-        case .cableEnd:      return "cable.connector"
-        case .equipmentPort: return "rectangle.connected.to.line.below"
-        }
+
+    // MARK: - Candidate generation
+
+    private struct Candidate: Identifiable {
+        let port: Port
+        let primary: String     // owner name
+        let secondary: String   // port name + connector type
+        let iconName: String
+        var id: PersistentIdentifier { port.persistentModelID }
     }
-    
-    // MARK: - Candidates
-    
-    /// All possible connection points, flattened from cables and equipment.
-    private var allCandidates: [ConnectionCandidate] {
-        var result: [ConnectionCandidate] = []
-        
-        // Cable ends — each cable contributes its source and dest as candidates
-        // (Adjust this depending on which end you're picking for. For now, we
-        // include any cable end that isn't already patched.)
-        for cable in allCables {
-            if let port = cable.sourcePort, port.mate == nil {
-                result.append(ConnectionCandidate(
-                    id: port.persistentModelID,
-                    displayName: "\(cable.name) (source)",
-                    detailName: cable.cableType?.name,
-                    kind: .cableEnd
-                ))
-            }
-            if let port = cable.destPort, port.mate == nil {
-                result.append(ConnectionCandidate(
-                    id: port.persistentModelID,
-                    displayName: "\(cable.name) (dest)",
-                    detailName: cable.cableType?.name,
-                    kind: .cableEnd
+
+    /// All candidate ports: connector-role ports that aren't already in a Patch.
+    private var allCandidates: [Candidate] {
+        let patchedIDs = Set(allPatches.flatMap {
+            [$0.portA.persistentModelID, $0.portB.persistentModelID]
+        })
+
+        var result: [Candidate] = []
+        for connectable in allConnectables {
+            for port in connectable.ports where port.role == .connector {
+                if patchedIDs.contains(port.persistentModelID) { continue }
+                result.append(Candidate(
+                    port: port,
+                    primary: connectable.name,
+                    secondary: "\(port.name) — \(port.connectorType)",
+                    iconName: iconName(for: connectable.kind)
                 ))
             }
         }
-        
-        // Equipment ports — flatten each device's ports
-        for equipment in allEquipment {
-            for equipmentPort in equipment.ports {
-                guard equipmentPort.equipmentConnectionPoint == nil else { continue }
-                guard equipmentPort.equipmentConnectionPoint// skip already-patched
-                    guard port.mate == nil else { continue } 
-                    result.append(ConnectionCandidate(
-                        id: port.persistentModelID,
-                        displayName: "\(equipment.name) — \(port.label)",
-                        detailName: port.signalType?.name,  // or whatever secondary info
-                        kind: .equipmentPort
-                    ))
-                
-            }
-        }
-        
         return result
     }
-    
-    private var filteredCandidates: [ConnectionCandidate] {
-        guard !searchText.isEmpty else {
-            return Array(allCandidates.prefix(20))
-        }
-        return allCandidates
-            .filter {
-                $0.displayName.localizedCaseInsensitiveContains(searchText)
-                || ($0.detailName?.localizedCaseInsensitiveContains(searchText) ?? false)
+
+    private var filteredCandidates: [Candidate] {
+        let trimmed = searchText.trimmingCharacters(in: .whitespaces)
+        let pool: [Candidate]
+        if trimmed.isEmpty {
+            pool = allCandidates
+        } else {
+            pool = allCandidates.filter {
+                $0.primary.localizedCaseInsensitiveContains(trimmed)
+                || $0.secondary.localizedCaseInsensitiveContains(trimmed)
             }
-            .prefix(20)
-            .map { $0 }
+        }
+        return Array(pool.prefix(20))
     }
-    
+
+    private func iconName(for kind: ConnectableKind) -> String {
+        switch kind {
+        case .cable, .multicable: return "cable.connector"
+        case .equipment, .card:   return "rectangle.connected.to.line.below"
+        case .tail:               return "point.3.connected.trianglepath.dotted"
+        case .patchPanel:         return "rectangle.split.2x2"
+        case .barrel:             return "arrow.left.and.right"
+        case .placeholder:        return "questionmark.circle"
+        }
+    }
+
     // MARK: - Selection
-    
-    private func select(_ candidate: ConnectionCandidate) {
-        guard let point = context.model(for: candidate.id) as? ConnectionPoint else { return }
-        selection = point
-        searchText = candidate.displayName
+
+    private func select(_ port: Port) {
+        selection = port
+        searchText = describe(port)
         isFocused = false
     }
-    
-    private func commit() {
-        // On focus loss with no exact match, revert display to current selection
-        searchText = currentDisplayName
-    }
-    
+
     private var currentDisplayName: String {
-        guard let selection = selection else { return "" }
-        return describePoint(selection)
+        guard let selection else { return "" }
+        return describe(selection)
     }
-    
-    private func describePoint(_ point: ConnectionPoint) -> String {
-        // Adjust this to match how you describe a ConnectionPoint
-        if let equipment = point.equipmentConnectionPoint?.equipment {
-            return "\(equipment.name) — \(point.equipmentConnectionPoint?.label ?? "?")"
+
+    private func describe(_ port: Port) -> String {
+        "\(port.owner.name) — \(port.name)"
+    }
+}
+
+#Preview {
+    ConnectionPickerPreviewHost()
+        .modelContainer(SeedData.makeInMemoryContainer())
+}
+
+private struct ConnectionPickerPreviewHost: View {
+    @State private var selection: Port?
+    var body: some View {
+        Form {
+            ConnectablePortPicker(label: "Patch into", selection: $selection)
         }
-        if let cable = point.cableConnectionPoint {
-            return cable.name
-        }
-        return "Unknown"
+        .frame(width: 360, height: 120)
     }
 }
