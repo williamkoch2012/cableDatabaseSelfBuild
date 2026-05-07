@@ -43,7 +43,7 @@ struct ConnectablePortPicker: View {
             }
             .onSubmit {
                 if let first = filteredCandidates.first {
-                    select(first)
+                    select(first.port)
                 }
                 isFocused = false
             }
